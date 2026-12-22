@@ -43,6 +43,7 @@ public class SensitivityAnalysisParametersSerializer extends StdSerializer<Sensi
         jsonGenerator.writeNumberField("angle-flow-sensitivity-value-threshold", parameters.getAngleFlowSensitivityValueThreshold());
         jsonGenerator.writeStringField("operator-strategies-calculation-mode", parameters.getOperatorStrategiesCalculationMode().name());
         JsonUtil.writeOptionalStringField(jsonGenerator, "debug-dir", parameters.getDebugDir());
+        jsonGenerator.writeBooleanField("function-reference-only", parameters.isFunctionReferenceOnly());
 
         JsonUtil.writeExtensions(parameters, jsonGenerator, serializerProvider, JsonSensitivityAnalysisParameters.getExtensionSerializers()::get);
 

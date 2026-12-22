@@ -97,6 +97,12 @@ public class SensitivityAnalysisParametersDeserializer extends StdDeserializer<S
                     parameters.setDebugDir(parser.readValueAs(String.class));
                     break;
 
+                case "function-reference-only":
+                    JsonUtil.assertGreaterOrEqualThanReferenceVersion(CONTEXT_NAME, parser.currentName(), version, "1.4");
+                    parser.nextToken();
+                    parameters.setFunctionReferenceOnly(parser.readValueAs(Boolean.class));
+                    break;
+
                 case "extensions":
                     parser.nextToken();
                     extensions = JsonUtil.updateExtensions(parser, deserializationContext, JsonSensitivityAnalysisParameters.getExtensionSerializers()::get, parameters);

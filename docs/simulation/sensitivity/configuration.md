@@ -68,6 +68,15 @@ This property specifies the directory path where debug files will be dumped. If 
 
 The default value is `null`.
 
+(param-sensi-function-reference-only)=
+### function-reference-only
+When this property is `true`, only the reference values of the functions are computed (the flow of a branch in each
+state, for instance). The sensitivities are not computed: the variables of the factors are not used and the sensitivity
+values of the result are `NaN`. It saves the computation of the sensitivities when only the values of the functions
+are needed.
+
+The default value is `false`.
+
 
 ## Examples
 

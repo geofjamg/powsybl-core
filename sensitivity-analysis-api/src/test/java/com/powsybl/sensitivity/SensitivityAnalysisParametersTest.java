@@ -28,6 +28,7 @@ import com.powsybl.sensitivity.json.JsonSensitivityAnalysisParameters;
 import com.powsybl.sensitivity.json.SensitivityJsonModule;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.FileSystem;
 
@@ -247,6 +248,7 @@ class SensitivityAnalysisParametersTest extends AbstractSerDeTest {
             moduleConfig.setStringProperty("angle-flow-sensitivity-value-threshold", "0.4");
             moduleConfig.setStringProperty("sensitivity-operator-strategies-calculation-mode", "ONLY_OPERATOR_STRATEGIES");
             moduleConfig.setStringProperty("debug-dir", debugDir);
+            moduleConfig.setStringProperty("function-reference-only", "true");
 
             SensitivityAnalysisParameters parameters = SensitivityAnalysisParameters.load(platformConfig);
             assertEquals(0.1, parameters.getFlowFlowSensitivityValueThreshold(), EPS);
@@ -255,6 +257,7 @@ class SensitivityAnalysisParametersTest extends AbstractSerDeTest {
             assertEquals(0.4, parameters.getAngleFlowSensitivityValueThreshold(), EPS);
             assertEquals(SensitivityOperatorStrategiesCalculationMode.ONLY_OPERATOR_STRATEGIES, parameters.getOperatorStrategiesCalculationMode());
             assertEquals(debugDir, parameters.getDebugDir());
+            assertTrue(parameters.isFunctionReferenceOnly());
         }
     }
 
@@ -322,5 +325,17 @@ class SensitivityAnalysisParametersTest extends AbstractSerDeTest {
         assertThrows(PowsyblException.class, () -> JsonSensitivityAnalysisParameters
                         .read(getClass().getResourceAsStream("/SensitivityAnalysisParametersV1.0Invalid.json")),
                 "SensitivityAnalysisParameters. flow-flow-sensitivity-value-threshold is not valid for version 1.0. Version should be >= 1.1");
+    }
+
+    @Test
+    void testFunctionReferenceOnly() throws IOException {
+        SensitivityAnalysisParameters parameters = new SensitivityAnalysisParameters();
+        assertFalse(parameters.isFunctionReferenceOnly());
+        parameters.setFunctionReferenceOnly(true);
+        byte[] json = objectMapper.writeValueAsBytes(parameters);
+        assertTrue(JsonUtil.readJsonAndUpdate(new ByteArrayInputStream(json), new SensitivityAnalysisParameters(), objectMapper).isFunctionReferenceOnly());
+        // not known before version 1.4
+        assertFalse(JsonUtil.readJsonAndUpdate(getClass().getResourceAsStream("/SensitivityAnalysisParametersV1.3.json"), new SensitivityAnalysisParameters(), objectMapper)
+            .isFunctionReferenceOnly());
     }
 }

@@ -26,7 +26,8 @@ public class SensitivityAnalysisParameters extends AbstractExtendable<Sensitivit
     // VERSION = 1.1 flowFlowSensitivityValueThreshold, voltageVoltageSensitivityValueThreshold, flowVoltageSensitivityValueThreshold, angleFlowSensitivityValueThreshold
     // VERSION = 1.2 operatorStrategiesCalculationMode
     // VERSION = 1.3 debugDir
-    public static final String VERSION = "1.3";
+    // VERSION = 1.4 functionReferenceOnly
+    public static final String VERSION = "1.4";
 
     static final double FLOW_FLOW_SENSITIVITY_VALUE_THRESHOLD_DEFAULT_VALUE = 0.0;
     static final double VOLTAGE_VOLTAGE_SENSITIVITY_VALUE_THRESHOLD_DEFAULT_VALUE = 0.0;
@@ -34,6 +35,7 @@ public class SensitivityAnalysisParameters extends AbstractExtendable<Sensitivit
     static final double ANGLE_FLOW_SENSITIVITY_VALUE_THRESHOLD_DEFAULT_VALUE = 0.0;
     static final SensitivityOperatorStrategiesCalculationMode SENSITIVITY_OPERATOR_STRATEGY_CALCULATION_MODE_DEFAULT_VALUE = SensitivityOperatorStrategiesCalculationMode.NONE;
     static final String DEFAULT_DEBUG_DIR = null;
+    static final boolean FUNCTION_REFERENCE_ONLY_DEFAULT_VALUE = false;
 
     private double flowFlowSensitivityValueThreshold = FLOW_FLOW_SENSITIVITY_VALUE_THRESHOLD_DEFAULT_VALUE;
     private double voltageVoltageSensitivityValueThreshold = VOLTAGE_VOLTAGE_SENSITIVITY_VALUE_THRESHOLD_DEFAULT_VALUE;
@@ -44,6 +46,7 @@ public class SensitivityAnalysisParameters extends AbstractExtendable<Sensitivit
 
     private SensitivityOperatorStrategiesCalculationMode operatorStrategiesCalculationMode = SENSITIVITY_OPERATOR_STRATEGY_CALCULATION_MODE_DEFAULT_VALUE;
     private String debugDir = DEFAULT_DEBUG_DIR;
+    private boolean functionReferenceOnly = FUNCTION_REFERENCE_ONLY_DEFAULT_VALUE;
 
     /**
      * Load parameters from platform default config.
@@ -70,6 +73,7 @@ public class SensitivityAnalysisParameters extends AbstractExtendable<Sensitivit
                     config.getOptionalEnumProperty("sensitivity-operator-strategies-calculation-mode", SensitivityOperatorStrategiesCalculationMode.class)
                         .ifPresent(parameters::setOperatorStrategiesCalculationMode);
                     config.getOptionalStringProperty("debug-dir").ifPresent(parameters::setDebugDir);
+                    config.getOptionalBooleanProperty("function-reference-only").ifPresent(parameters::setFunctionReferenceOnly);
                 });
 
         return parameters;
@@ -176,6 +180,23 @@ public class SensitivityAnalysisParameters extends AbstractExtendable<Sensitivit
 
     public SensitivityAnalysisParameters setDebugDir(String debugDir) {
         this.debugDir = debugDir;
+        return this;
+    }
+
+    /**
+     * Whether only the reference values of the functions are computed. In this case the sensitivity of a function to
+     * the variable of its factor is not computed: the variables of the factors are not used (they do not have to exist
+     * in the network), and the sensitivity values of the result are {@code NaN}.
+     * <p>
+     * To be used when only the values of the functions are needed (the flows of branches in each state, for
+     * instance): the computation of the sensitivities is saved.
+     */
+    public boolean isFunctionReferenceOnly() {
+        return functionReferenceOnly;
+    }
+
+    public SensitivityAnalysisParameters setFunctionReferenceOnly(boolean functionReferenceOnly) {
+        this.functionReferenceOnly = functionReferenceOnly;
         return this;
     }
 }
