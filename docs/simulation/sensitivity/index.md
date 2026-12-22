@@ -123,6 +123,29 @@ This can be interpreted in the following way:
 - the initial generation on generator G is 150MW
 - the initial active flow on branch B is 265MW from side 1 to side 2
 
+## Running several analyses on the same network
+
+When several sensitivity analyses are run on the same network, with different contingencies, actions or factors, a
+part of the work of each analysis only depends on the network and on the parameters. A `SensitivityAnalysisContext`
+makes it possible to do this work once: it is created by the provider for a variant of a network, analyses are run on
+it instead of on the network, and it is closed when no more analysis is needed.
+
+```java
+SensitivityAnalysis.Runner runner = SensitivityAnalysis.find();
+try (SensitivityAnalysisContext context = runner.createContext(network, parameters)) {
+    SensitivityAnalysisResult result1 = runner.run(context, factors1, runParameters1);
+    SensitivityAnalysisResult result2 = runner.run(context, factors2, runParameters2);
+}
+```
+
+What the context holds is up to the implementation, the caller only decides how long it lives:
+- the results are the ones of an analysis run on the network;
+- the network must not be modified as long as analyses are run on the context;
+- a context is not thread safe: concurrent analyses of the same network need a context each;
+- closing the context releases what the implementation has kept.
+
+An implementation which does not prepare anything provides a context which only holds the network and the parameters.
+
 ## Implementations
 
 The following sensitivity analysis implementations are supported:

@@ -7,6 +7,7 @@
  */
 package com.powsybl.sensitivity;
 
+import com.powsybl.commons.PowsyblException;
 import com.powsybl.commons.report.PowsyblCoreReportResourceBundle;
 import com.powsybl.commons.report.ReportNode;
 import com.powsybl.commons.test.PowsyblTestReportResourceBundle;
@@ -24,7 +25,7 @@ import org.mockito.Mockito;
 import java.util.Collections;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * @author Joris Mancini {@literal <joris.mancini at rte-france.com>}
@@ -134,6 +135,48 @@ class SensitivityAnalysisTest {
                 .setParameters(parameters)
                 .setComputationManager(computationManager)
                 .setReportNode(ReportNode.NO_OP)).getValues().size());
+    }
+
+    @Test
+    void testRunOnContext() {
+        SensitivityAnalysisRunParameters runParameters = new SensitivityAnalysisRunParameters()
+            .setContingencies(contingencies)
+            .setVariableSets(variableSets)
+            .setParameters(parameters)
+            .setComputationManager(computationManager);
+        SensitivityAnalysis.Runner runner = SensitivityAnalysis.find();
+        SensitivityAnalysisResult expected = runner.run(network, VariantManagerConstants.INITIAL_VARIANT_ID, List.of(factor), runParameters);
+        SensitivityAnalysisContext context = runner.createContext(network, parameters);
+        try (context) {
+            assertSame(network, context.getNetwork());
+            assertEquals(VariantManagerConstants.INITIAL_VARIANT_ID, context.getWorkingVariantId());
+            assertSame(parameters, context.getParameters());
+            assertFalse(context.isClosed());
+            // several analyses on the same context, same results as on the network
+            for (int i = 0; i < 2; i++) {
+                SensitivityAnalysisResult result = runner.run(context, List.of(factor), runParameters);
+                assertEquals(expected.getValues().size(), result.getValues().size());
+                assertEquals(expected.getValues().getFirst().getValue(), result.getValues().getFirst().getValue());
+            }
+            runner.run(context, factorReader, resultWriter, runParameters);
+            assertEquals(1, resultWriter.getValues().size());
+        }
+        assertTrue(context.isClosed());
+        context.close();
+        List<SensitivityFactor> factors = List.of(factor);
+        PowsyblException e = assertThrows(PowsyblException.class, () -> runner.run(context, factors, runParameters));
+        assertEquals("Sensitivity analysis context is closed", e.getMessage());
+    }
+
+    @Test
+    void testRunOnContextWithDefaultProvider() {
+        SensitivityAnalysisRunParameters runParameters = new SensitivityAnalysisRunParameters()
+            .setParameters(parameters)
+            .setComputationManager(computationManager);
+        try (SensitivityAnalysisContext context = SensitivityAnalysis.createContext(network, VariantManagerConstants.INITIAL_VARIANT_ID, parameters)) {
+            assertEquals(1, SensitivityAnalysis.run(context, List.of(factor), runParameters).getValues().size());
+            assertEquals(1, SensitivityAnalysis.runAsync(context, List.of(factor), runParameters).join().getValues().size());
+        }
     }
 
     @Test

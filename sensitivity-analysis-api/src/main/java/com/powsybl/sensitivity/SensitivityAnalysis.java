@@ -121,6 +121,75 @@ public final class SensitivityAnalysis {
                         resultWriter.getValues()));
         }
 
+        /**
+         * Prepares what is needed to run several sensitivity analyses on a variant of a network, see
+         * {@link SensitivityAnalysisContext}. The context has to be closed by the caller.
+         */
+        public SensitivityAnalysisContext createContext(Network network,
+                                                        String workingVariantId,
+                                                        SensitivityAnalysisParameters parameters) {
+            Objects.requireNonNull(network, "Network should not be null");
+            Objects.requireNonNull(workingVariantId, "Working variant ID should not be null");
+            Objects.requireNonNull(parameters, "Sensitivity analysis parameters should not be null");
+            return provider.createContext(network, workingVariantId, parameters);
+        }
+
+        public SensitivityAnalysisContext createContext(Network network,
+                                                        SensitivityAnalysisParameters parameters) {
+            Objects.requireNonNull(network, "Network should not be null");
+            return createContext(network, network.getVariantManager().getWorkingVariantId(), parameters);
+        }
+
+        private static void checkContext(SensitivityAnalysisContext context) {
+            Objects.requireNonNull(context, "Sensitivity analysis context should not be null");
+            if (context.isClosed()) {
+                throw new PowsyblException("Sensitivity analysis context is closed");
+            }
+        }
+
+        public CompletableFuture<Void> runAsync(SensitivityAnalysisContext context,
+                                                SensitivityFactorReader factorReader,
+                                                SensitivityResultWriter resultWriter,
+                                                SensitivityAnalysisRunParameters runParameters) {
+            checkContext(context);
+            Objects.requireNonNull(factorReader, "Sensitivity factors reader should not be null");
+            Objects.requireNonNull(resultWriter, "Sensitivity results writer should not be null");
+            Objects.requireNonNull(runParameters, "Sensitivity analysis run parameters should not be null");
+
+            return provider.run(context, factorReader, resultWriter, runParameters);
+        }
+
+        public CompletableFuture<SensitivityAnalysisResult> runAsync(SensitivityAnalysisContext context,
+                                                                     List<SensitivityFactor> factors,
+                                                                     SensitivityAnalysisRunParameters runParameters) {
+            checkContext(context);
+            Objects.requireNonNull(factors, "Sensitivity factors should not be null");
+            Objects.requireNonNull(runParameters, "Sensitivity analysis run parameters should not be null");
+
+            SensitivityFactorReader factorReader = new SensitivityFactorModelReader(factors, context.getNetwork());
+            SensitivityResultModelWriter resultWriter = new SensitivityResultModelWriter(runParameters.getContingencies(), runParameters.getOperatorStrategies());
+
+            return provider.run(context, factorReader, resultWriter, runParameters)
+                .thenApply(unused -> new SensitivityAnalysisResult(factors,
+                        resultWriter.getStateStatuses(),
+                        runParameters.getContingencies().stream().map(Contingency::getId).toList(),
+                        runParameters.getOperatorStrategies().stream().map(OperatorStrategy::getId).toList(),
+                        resultWriter.getValues()));
+        }
+
+        public void run(SensitivityAnalysisContext context,
+                        SensitivityFactorReader factorReader,
+                        SensitivityResultWriter resultWriter,
+                        SensitivityAnalysisRunParameters runParameters) {
+            runAsync(context, factorReader, resultWriter, runParameters).join();
+        }
+
+        public SensitivityAnalysisResult run(SensitivityAnalysisContext context,
+                                             List<SensitivityFactor> factors,
+                                             SensitivityAnalysisRunParameters runParameters) {
+            return runAsync(context, factors, runParameters).join();
+        }
+
         public CompletableFuture<SensitivityAnalysisResult> runAsync(Network network,
                                                                      List<SensitivityFactor> factors) {
 
@@ -347,6 +416,28 @@ public final class SensitivityAnalysis {
     public static CompletableFuture<SensitivityAnalysisResult> runAsync(Network network,
                                                                         List<SensitivityFactor> factors) {
         return find().runAsync(network, factors);
+    }
+
+    /**
+     * Prepares what is needed to run several sensitivity analyses on a variant of a network with the default
+     * provider, see {@link SensitivityAnalysisContext}. The context has to be closed by the caller.
+     */
+    public static SensitivityAnalysisContext createContext(Network network,
+                                                           String workingVariantId,
+                                                           SensitivityAnalysisParameters parameters) {
+        return find().createContext(network, workingVariantId, parameters);
+    }
+
+    public static CompletableFuture<SensitivityAnalysisResult> runAsync(SensitivityAnalysisContext context,
+                                                                        List<SensitivityFactor> factors,
+                                                                        SensitivityAnalysisRunParameters runParameters) {
+        return find().runAsync(context, factors, runParameters);
+    }
+
+    public static SensitivityAnalysisResult run(SensitivityAnalysisContext context,
+                                                List<SensitivityFactor> factors,
+                                                SensitivityAnalysisRunParameters runParameters) {
+        return find().run(context, factors, runParameters);
     }
 
     /**

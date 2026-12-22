@@ -99,6 +99,44 @@ public interface SensitivityAnalysisProvider extends Versionable, PlatformConfig
                                 SensitivityAnalysisRunParameters runParameters);
 
     /**
+     * Prepares what is needed to run several sensitivity analyses on the {@code workingVariantId} of the
+     * {@code network}, see {@link SensitivityAnalysisContext}.
+     * By default nothing is prepared: analyses on the context are the same as analyses on the network.
+     *
+     * @param network IIDM network on which the sensitivity analyses will be performed
+     * @param workingVariantId network variant ID on which the analyses will be performed
+     * @param parameters sensitivity analysis parameters the analyses will be run with
+     * @return a context to be closed by the caller
+     */
+    default SensitivityAnalysisContext createContext(Network network,
+                                                     String workingVariantId,
+                                                     SensitivityAnalysisParameters parameters) {
+        return new DefaultSensitivityAnalysisContext(network, workingVariantId, parameters);
+    }
+
+    /**
+     * Run a single sensitivity analysis on a context created by {@link #createContext} of this provider, reusing what
+     * has been prepared at its creation and by the previous analyses run on it.
+     * The analysis is the one {@link #run(Network, String, SensitivityFactorReader, SensitivityResultWriter, SensitivityAnalysisRunParameters)}
+     * would run on the network and on the variant of the context: the results are the same.
+     *
+     * <p>The sensitivity analysis parameters of the {@code runParameters} have to be compatible with the ones the
+     * context has been created with: a provider can reject parameters that what it has prepared cannot be used with.
+     *
+     * @param context a context created by this provider, not closed
+     * @param factorReader provider of sensitivity factors to be computed
+     * @param resultWriter provider of sensitivity results
+     * @param runParameters sensitivity analysis run parameters
+     * @return a {@link CompletableFuture} which completes when the results are written
+     */
+    default CompletableFuture<Void> run(SensitivityAnalysisContext context,
+                                        SensitivityFactorReader factorReader,
+                                        SensitivityResultWriter resultWriter,
+                                        SensitivityAnalysisRunParameters runParameters) {
+        return run(context.getNetwork(), context.getWorkingVariantId(), factorReader, resultWriter, runParameters);
+    }
+
+    /**
      * The serializer for implementation-specific parameters, or {@link Optional#empty()} if the implementation
      * does not have any specific parameters, or does not support JSON serialization.
      *
