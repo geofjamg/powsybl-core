@@ -568,7 +568,7 @@ public final class HypotheticalTopology {
     // in the voltage levels computed again: terminal -> bus
     private final Map<Terminal, HypotheticalBus> terminalToBus = new IdentityHashMap<>();
     // in the other voltage levels: id of the bus of the working variant -> bus
-    private final Map<String, HypotheticalBus> currentBusIdToBus = new HashMap<>();
+    private final Map<String, HypotheticalBus> currentBusIdToBus;
     private final List<Terminal> newlyConnectedTerminals = new ArrayList<>();
     private final List<Terminal> newlyDisconnectedTerminals = new ArrayList<>();
     // the hypothesis once translated: positions of switches (switch id -> open) and connection status of terminals
@@ -589,7 +589,11 @@ public final class HypotheticalTopology {
     private HypotheticalTopology busViewTopology;
     private TopologyHypothesis hypothesis;
 
-    private HypotheticalTopology(Network network, boolean busBreakerView, Predicate<Switch> isRetained) {
+    /**
+     * @param expectedCurrentBusCount number of buses of the working variant this topology is expected to keep
+     */
+    private HypotheticalTopology(Network network, boolean busBreakerView, Predicate<Switch> isRetained, int expectedCurrentBusCount) {
+        this.currentBusIdToBus = HashMap.newHashMap(expectedCurrentBusCount);
         this.network = network;
         this.busBreakerView = busBreakerView;
         this.isRetained = isRetained;
@@ -663,7 +667,9 @@ public final class HypotheticalTopology {
                                                 Set<VoltageLevel> voltageLevelsWithRetainedSwitches) {
         Objects.requireNonNull(network);
         Objects.requireNonNull(hypothesis);
-        HypotheticalTopology topology = new HypotheticalTopology(network, busBreakerView, isRetained);
+        // the buses and the links of the bus view of the network, which the network may keep
+        BaseBusGraph baseBusGraph = busBreakerView ? null : BaseBusGraph.of(network);
+        HypotheticalTopology topology = new HypotheticalTopology(network, busBreakerView, isRetained, baseBusGraph != null ? baseBusGraph.buses.length : 0);
 
         // 1. translation of the hypothesis into positions of switches and connection status of terminals
         topology.resolve(hypothesis);
@@ -679,8 +685,6 @@ public final class HypotheticalTopology {
         }
         topology.terminalConnected.keySet().forEach(terminal -> voltageLevelsToRecompute.add(terminal.getVoltageLevel()));
 
-        // the buses and the links of the bus view of the network, which the network may keep
-        BaseBusGraph baseBusGraph = busBreakerView ? null : BaseBusGraph.of(network);
         int[] baseBusToNum = null;
         boolean[] recomputed = null;
         if (baseBusGraph != null) {
@@ -775,10 +779,14 @@ public final class HypotheticalTopology {
         GraphUtil.ConnectedComponentsComputationResult synchronousResult = GraphUtil.computeConnectedComponents(adjacencyList);
         topology.synchronousComponentNumber = synchronousResult.getComponentNumber();
         topology.synchronousComponentSize = synchronousResult.getComponentSize();
-        for (int i = baseBusGraph.acLinkCount; i < baseBusGraph.terminals1.length; i++) {
-            topology.addLink(baseBusGraph, i, baseBusToNum, recomputed, adjacencyList);
+        // without HVDC line, the connected components are the synchronous ones
+        GraphUtil.ConnectedComponentsComputationResult result = synchronousResult;
+        if (baseBusGraph.acLinkCount < baseBusGraph.terminals1.length) {
+            for (int i = baseBusGraph.acLinkCount; i < baseBusGraph.terminals1.length; i++) {
+                topology.addLink(baseBusGraph, i, baseBusToNum, recomputed, adjacencyList);
+            }
+            result = GraphUtil.computeConnectedComponents(adjacencyList);
         }
-        GraphUtil.ConnectedComponentsComputationResult result = GraphUtil.computeConnectedComponents(adjacencyList);
         topology.componentNumber = result.getComponentNumber();
         topology.componentSize = result.getComponentSize();
         return topology;

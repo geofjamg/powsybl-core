@@ -55,22 +55,21 @@ public final class GraphUtil {
 
     private static void computeConnectedComponents(int v1, List<Integer> componentSizes, TIntArrayList[] adjacencyList, int[] componentNumbers) {
         int c = componentSizes.size();
-        int componentSize = 0;
-        Queue<Integer> nodes = new ArrayDeque<>();
+        // breadth-first search: the nodes of the component, in the order they are reached
+        TIntArrayList nodes = new TIntArrayList();
         nodes.add(v1);
-        while (!nodes.isEmpty()) {
-            int node = nodes.poll();
-            if (componentNumbers[node] == -1) {
-                componentSize++;
-                componentNumbers[node] = c;
-                adjacencyList[node].forEach(e -> {
-                    if (componentNumbers[e] == -1) {
-                        nodes.add(e);
-                    }
-                    return true;
-                });
+        componentNumbers[v1] = c;
+        for (int i = 0; i < nodes.size(); i++) {
+            TIntArrayList neighbours = adjacencyList[nodes.getQuick(i)];
+            for (int j = 0; j < neighbours.size(); j++) {
+                int neighbour = neighbours.getQuick(j);
+                if (componentNumbers[neighbour] == -1) {
+                    componentNumbers[neighbour] = c;
+                    nodes.add(neighbour);
+                }
             }
         }
+        int componentSize = nodes.size();
         componentSizes.add(componentSize);
     }
 
