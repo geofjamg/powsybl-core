@@ -567,8 +567,10 @@ public final class HypotheticalTopology {
     private final Map<VoltageLevel, List<HypotheticalBus>> recomputedBuses = new IdentityHashMap<>();
     // in the voltage levels computed again: terminal -> bus
     private final Map<Terminal, HypotheticalBus> terminalToBus = new IdentityHashMap<>();
-    // in the other voltage levels: id of the bus of the working variant -> bus
-    private final Map<String, HypotheticalBus> currentBusIdToBus;
+    // in the other voltage levels of a bus view, the buses are the ones of the base bus graph: index of the bus in
+    // this graph -> number of the bus
+    private BaseBusGraph baseBusGraph;
+    private int[] baseBusToNum;
     private final List<Terminal> newlyConnectedTerminals = new ArrayList<>();
     private final List<Terminal> newlyDisconnectedTerminals = new ArrayList<>();
     // the hypothesis once translated: positions of switches (switch id -> open) and connection status of terminals
@@ -589,11 +591,7 @@ public final class HypotheticalTopology {
     private HypotheticalTopology busViewTopology;
     private TopologyHypothesis hypothesis;
 
-    /**
-     * @param expectedCurrentBusCount number of buses of the working variant this topology is expected to keep
-     */
-    private HypotheticalTopology(Network network, boolean busBreakerView, Predicate<Switch> isRetained, int expectedCurrentBusCount) {
-        this.currentBusIdToBus = HashMap.newHashMap(expectedCurrentBusCount);
+    private HypotheticalTopology(Network network, boolean busBreakerView, Predicate<Switch> isRetained) {
         this.network = network;
         this.busBreakerView = busBreakerView;
         this.isRetained = isRetained;
@@ -669,7 +667,7 @@ public final class HypotheticalTopology {
         Objects.requireNonNull(hypothesis);
         // the buses and the links of the bus view of the network, which the network may keep
         BaseBusGraph baseBusGraph = busBreakerView ? null : BaseBusGraph.of(network);
-        HypotheticalTopology topology = new HypotheticalTopology(network, busBreakerView, isRetained, baseBusGraph != null ? baseBusGraph.buses.length : 0);
+        HypotheticalTopology topology = new HypotheticalTopology(network, busBreakerView, isRetained);
 
         // 1. translation of the hypothesis into positions of switches and connection status of terminals
         topology.resolve(hypothesis);
@@ -690,6 +688,11 @@ public final class HypotheticalTopology {
         if (baseBusGraph != null) {
             baseBusToNum = new int[baseBusGraph.buses.length];
             recomputed = new boolean[baseBusGraph.voltageLevels.length];
+            topology.baseBusGraph = baseBusGraph;
+            topology.baseBusToNum = baseBusToNum;
+            for (VoltageLevel voltageLevel : voltageLevelsToRecompute) {
+                recomputed[baseBusGraph.voltageLevelIndexes.get(voltageLevel.getId())] = true;
+            }
         }
         int voltageLevelIndex = -1;
 
@@ -698,9 +701,8 @@ public final class HypotheticalTopology {
             voltageLevelIndex++;
             // in a bus/breaker view, the retained switches are not the ones of the network: every voltage level is
             // computed again
-            if (busBreakerView || voltageLevelsToRecompute.contains(voltageLevel)) {
+            if (busBreakerView || recomputed[voltageLevelIndex]) {
                 if (baseBusGraph != null) {
-                    recomputed[voltageLevelIndex] = true;
                     Arrays.fill(baseBusToNum, baseBusGraph.firstBus[voltageLevelIndex], baseBusGraph.firstBus[voltageLevelIndex + 1], -1);
                 }
                 List<HypotheticalBus> voltageLevelBuses = new ArrayList<>();
@@ -732,21 +734,12 @@ public final class HypotheticalTopology {
                 if (voltageLevelsToRecompute.contains(voltageLevel)) {
                     topology.findConnectionChanges(voltageLevel);
                 }
-            } else if (baseBusGraph != null) {
-                for (int i = baseBusGraph.firstBus[voltageLevelIndex]; i < baseBusGraph.firstBus[voltageLevelIndex + 1]; i++) {
-                    Bus currentBus = baseBusGraph.buses[i];
-                    baseBusToNum[i] = topology.buses.size();
-                    HypotheticalBus bus = topology.new HypotheticalBus(topology.buses.size(), voltageLevel, baseBusGraph.busIds[i], baseBusGraph.busNames[i],
-                        null, currentBus);
-                    topology.buses.add(bus);
-                    topology.currentBusIdToBus.put(baseBusGraph.busIds[i], bus);
-                }
             } else {
-                for (Bus currentBus : voltageLevel.getBusView().getBuses()) {
-                    HypotheticalBus bus = topology.new HypotheticalBus(topology.buses.size(), voltageLevel, currentBus.getId(), currentBus.getOptionalName().orElse(null),
-                        null, currentBus);
-                    topology.buses.add(bus);
-                    topology.currentBusIdToBus.put(currentBus.getId(), bus);
+                // bus view (a bus/breaker view computes every voltage level again)
+                for (int i = baseBusGraph.firstBus[voltageLevelIndex]; i < baseBusGraph.firstBus[voltageLevelIndex + 1]; i++) {
+                    baseBusToNum[i] = topology.buses.size();
+                    topology.buses.add(topology.new HypotheticalBus(topology.buses.size(), voltageLevel, baseBusGraph.busIds[i], baseBusGraph.busNames[i],
+                        null, baseBusGraph.buses[i]));
                 }
             }
         }
@@ -999,6 +992,9 @@ public final class HypotheticalTopology {
         private final Bus[] buses;
         private final String[] busIds;
         private final String[] busNames;
+        // id of a voltage level or of a bus -> its index
+        private final Map<String, Integer> voltageLevelIndexes = new HashMap<>();
+        private final Map<String, Integer> busIndexes = new HashMap<>();
         // links between buses, the AC ones first (lines, tie lines, transformers) then the HVDC lines: terminals,
         // indexes of their buses (-1 if none) and of their voltage levels
         private final int acLinkCount;
@@ -1027,8 +1023,6 @@ public final class HypotheticalTopology {
             network.getVoltageLevels().forEach(voltageLevelList::add);
             voltageLevels = voltageLevelList.toArray(new VoltageLevel[0]);
             firstBus = new int[voltageLevels.length + 1];
-            Map<String, Integer> voltageLevelIndexes = new HashMap<>();
-            Map<String, Integer> busIndexes = new HashMap<>();
             List<Bus> busList = new ArrayList<>();
             for (int i = 0; i < voltageLevels.length; i++) {
                 voltageLevelIndexes.put(voltageLevels[i].getId(), i);
@@ -1157,7 +1151,7 @@ public final class HypotheticalTopology {
             return Collections.unmodifiableList(voltageLevelBuses);
         }
         List<HypotheticalBus> currentBuses = new ArrayList<>();
-        voltageLevel.getBusView().getBuses().forEach(bus -> currentBuses.add(currentBusIdToBus.get(bus.getId())));
+        voltageLevel.getBusView().getBuses().forEach(bus -> currentBuses.add(getBusOfCurrentBus(bus)));
         return currentBuses;
     }
 
@@ -1244,7 +1238,14 @@ public final class HypotheticalTopology {
             return Optional.ofNullable(terminalToBus.get(terminal));
         }
         Bus currentBus = getCurrentBus(terminal);
-        return currentBus != null ? Optional.of(currentBusIdToBus.get(currentBus.getId())) : Optional.empty();
+        return currentBus != null ? Optional.of(getBusOfCurrentBus(currentBus)) : Optional.empty();
+    }
+
+    /**
+     * The bus which is a bus of the working variant, in a voltage level which has not been computed again
+     */
+    private HypotheticalBus getBusOfCurrentBus(Bus currentBus) {
+        return buses.get(baseBusToNum[baseBusGraph.busIndexes.get(currentBus.getId())]);
     }
 
     /**
